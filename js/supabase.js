@@ -6,7 +6,10 @@ const EDGE_EMAIL = SURL + '/functions/v1/enviar-email';
 // app continua no fetch cru via sf()/_sfRaw(), não migrar CRUD para cá.
 // persistSession:false porque a sessão já é gerenciada manualmente (_erpTok
 // + localStorage), evita o SDK criar sua própria sessão paralela.
-const _erpSb = supabase.createClient(SURL, SKEY, { auth: { persistSession: false } });
+const _erpSb = supabase.createClient(SURL, SKEY, {
+  auth: { persistSession: false },
+  accessToken: async function() { return _erpTok; }
+});
 
 function capitalizarNome(nome) {
   if (!nome) return '';
@@ -62,7 +65,8 @@ async function _erpBuscarHistoricoStatus(chamadoId, solicitacaoId) {
 let _erpTok = null;
 let _erpRefresh = null;
 let _erpNome = '';
-let _refreshando = false;
+let _refreshando = null;
+let _erpRealtimeTimer = null;
 let _erpPerfil = null; // { id, nome, email, acesso_total, permissoes }
 let _erpMsgAcesso = null;
 
@@ -134,30 +138,36 @@ async function _sfRaw(path, opts) {
 }
 
 async function _tentarRefresh() {
-  if (_refreshando) return false;
+  if (_refreshando) return _refreshando;
   if (!_erpRefresh) return false;
-  _refreshando = true;
-  try {
-    const r = await fetch(SURL + '/auth/v1/token?grant_type=refresh_token', {
-      method: 'POST',
-      headers: { 'apikey': SKEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refresh_token: _erpRefresh })
-    });
-    const d = await r.json();
-    if (!r.ok || !d.access_token) return false;
-    _erpTok = d.access_token;
-    _erpRefresh = d.refresh_token || _erpRefresh;
-    localStorage.setItem('erp_tok', _erpTok);
-    localStorage.setItem('erp_refresh', _erpRefresh);
-    return true;
-  } catch (e) {
-    return false;
-  } finally {
-    _refreshando = false;
-  }
+  const refreshToken = _erpRefresh;
+  const token = _erpTok;
+  _refreshando = (async function() {
+    try {
+      const r = await fetch(SURL + '/auth/v1/token?grant_type=refresh_token', {
+        method: 'POST',
+        headers: { 'apikey': SKEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refreshToken })
+      });
+      const d = await r.json();
+      if (!r.ok || !d.access_token || _erpRefresh !== refreshToken || _erpTok !== token) return false;
+      _erpTok = d.access_token;
+      _erpRefresh = d.refresh_token || _erpRefresh;
+      localStorage.setItem('erp_tok', _erpTok);
+      localStorage.setItem('erp_refresh', _erpRefresh);
+      await _erpSb.realtime.setAuth(_erpTok);
+      return true;
+    } catch (e) {
+      return false;
+    } finally {
+      _refreshando = null;
+    }
+  })();
+  return _refreshando;
 }
 
 function erpLogoutExpired() {
+  clearInterval(_erpRealtimeTimer); _erpRealtimeTimer = null;
   _erpPararAlertaNovoChamado();
   _erpEventosPararRealtime();
   _erpTok = null; _erpRefresh = null; _erpNome = ''; _erpPerfil = null;
@@ -242,7 +252,7 @@ async function erpLogin() {
     localStorage.setItem('erp_nome', _erpNome);
     localStorage.setItem('erp_perfil', JSON.stringify(_erpPerfil));
 
-    _mostrarApp();
+    await _mostrarApp();
   } catch (e) {
     _erpErro('Erro de conexão. Tente novamente.');
     btn.textContent = 'Entrar →'; btn.disabled = false;
@@ -250,6 +260,7 @@ async function erpLogin() {
 }
 
 function erpLogout() {
+  clearInterval(_erpRealtimeTimer); _erpRealtimeTimer = null;
   _erpPararAlertaNovoChamado();
   _erpEventosPararRealtime();
   _erpTok = null; _erpRefresh = null; _erpNome = ''; _erpPerfil = null;
@@ -265,7 +276,36 @@ function erpLogout() {
   document.getElementById('l-btn').disabled = false;
 }
 
-function _mostrarApp(viewInicial) {
+// O Auth do ERP usa fetch, portanto não emite onAuthStateChange no SDK.
+// Mantém o JWT válido mesmo sem consultas REST enquanto os canais estão abertos.
+async function _erpRealtimeManterSessao() {
+  if (!_erpTok || !_erpPerfil) return false;
+  var token = _erpTok;
+  try {
+    var exp = JSON.parse(atob(_erpTok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp;
+    if (!Number.isFinite(exp)) throw new Error('JWT sem expiração');
+    if (exp * 1000 <= Date.now() + 60000 && !await _tentarRefresh()) {
+      if (_erpTok === token) erpLogoutExpired();
+      return false;
+    }
+    return !!(_erpTok && _erpPerfil);
+  } catch (e) {
+    if (_erpTok === token) erpLogoutExpired();
+    return false;
+  }
+}
+
+async function _mostrarApp(viewInicial) {
+  if (!await _erpRealtimeManterSessao()) return;
+  var token = _erpTok;
+  try {
+    await _erpSb.realtime.setAuth(token);
+  } catch (e) {
+    if (_erpTok === token) erpLogoutExpired();
+    return;
+  }
+  if (_erpTok !== token || !_erpPerfil) return;
+  if (!_erpRealtimeTimer) _erpRealtimeTimer = setInterval(_erpRealtimeManterSessao, 30000);
   document.getElementById('erp-login').style.display = 'none';
   document.getElementById('erp-app').style.display = 'flex';
   document.getElementById('erp-user-nome').textContent = _erpNome;
@@ -291,16 +331,10 @@ var _erpAlertaCanalSuprimento = null;
 var _erpAlertaSuprimentoPendentes = {};
 var _erpAlertaTipoLabel = { assistencia: 'Assistência', instalacao: 'Instalação', suprimento: 'Suprimento', preventiva: 'Preventiva', outro: 'Chamado' };
 
-// Não chama _erpSb.realtime.setAuth(_erpTok): SELECT em chamados/
-// solicitacoes_suprimento já é liberado pra role anon (mesma anon key usada
-// em sf()), então o Realtime funciona só com a apikey do client. Testado e
-// confirmado: setAuth() com um token inválido/expirado trava o canal num
-// loop eterno de rejoin sem se recuperar sozinho — sem integração com o
-// refresh de JWT do sf()/_tentarRefresh(), isso quebraria o alerta em
-// silêncio numa sessão longa. Preferível não depender do token de sessão
-// aqui.
+// _mostrarApp autentica o Realtime antes de abrir qualquer canal;
+// _tentarRefresh repassa o JWT renovado aos canais já abertos.
 function _erpIniciarAlertaNovoChamado() {
-  if (!_erpTok) return;
+  if (!_erpTok || !_erpPerfil) return;
 
   _erpAlertaCanalChamados = _erpSb.channel('erp-realtime-chamados')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chamados' }, function(payload) {

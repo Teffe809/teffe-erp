@@ -135,14 +135,13 @@ async function _erpEventosNavegar(alvo, id) {
 }
 
 // ── Realtime: novo evento chega enquanto o app está aberto ──
-// Reaproveita a mesma infra do Bloco E (canal dedicado, subscribe direto —
-// SELECT em erp_eventos é liberado pra role anon, mesmo motivo do comentário
-// em _erpIniciarAlertaNovoChamado). Só atualiza badge/lista, sem toast:
+// Usa o JWT da sessão, configurado em _mostrarApp e atualizado no refresh.
+// Só atualiza badge/lista, sem toast:
 // toast já existe pros eventos mais acionáveis (chamado/suprimento novo, via
 // _erpTratarNovoChamado/_erpTratarNovaSolicitacaoSuprimento) — duplicar aqui
 // pra toda transição de status_tecnico viraria spam.
 function _erpEventosIniciarRealtime() {
-  if (!_erpTok || _erpEventosCanal) return;
+  if (!_erpTok || !_erpPerfil || _erpEventosCanal) return;
   _erpEventosCanal = _erpSb.channel('erp-realtime-eventos')
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'erp_eventos' }, function(payload) {
       if (!payload || !payload.new) return;

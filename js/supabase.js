@@ -166,6 +166,37 @@ async function _tentarRefresh() {
   return _refreshando;
 }
 
+// A função cria a conta, o perfil e o vínculo em uma única operação no servidor.
+async function erpCriarUsuario(dados) {
+  if (!await _erpRealtimeManterSessao() || !_erpTok || !_erpPerfil) {
+    throw new Error('Sessão expirada. Faça login novamente para criar o usuário.');
+  }
+
+  var res;
+  try {
+    res = await _sfRaw('/functions/v1/admin-criar-usuario', {
+      method: 'POST',
+      body: JSON.stringify(dados)
+    });
+  } catch (e) {
+    throw new Error('Não foi possível confirmar a criação da conta. Verifique sua conexão e confira o cadastro antes de tentar novamente.');
+  }
+
+  if (!res.ok) {
+    var mensagens = {
+      401: 'Sessão inválida ou expirada. Faça login novamente.',
+      403: 'Seu usuário não tem permissão para criar esta conta.'
+    };
+    throw new Error(res.data && typeof res.data.error === 'string' && res.data.error.trim()
+      ? res.data.error
+      : mensagens[res.status] || 'Não foi possível criar a conta. Tente novamente mais tarde.');
+  }
+  if (!res.data || typeof res.data.user_id !== 'string' || !res.data.user_id || res.data.tipo !== dados.tipo) {
+    throw new Error('A função não confirmou a criação da conta. Confira o cadastro antes de tentar novamente.');
+  }
+  return res.data;
+}
+
 function erpLogoutExpired() {
   clearInterval(_erpRealtimeTimer); _erpRealtimeTimer = null;
   _erpPararAlertaNovoChamado();

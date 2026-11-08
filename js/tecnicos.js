@@ -90,45 +90,19 @@ async function erpTecCriar() {
   const btn    = document.getElementById('tec-btn-criar');
 
   if (!nome || !email) { erroEl.style.display = 'block'; erroEl.textContent = 'Nome e e-mail são obrigatórios.'; return; }
-  if (!senha) { erroEl.style.display = 'block'; erroEl.textContent = 'Defina uma senha temporária.'; return; }
+  if (senha.length < 8 || senha.length > 128) { erroEl.style.display = 'block'; erroEl.textContent = 'Senha temporária deve ter entre 8 e 128 caracteres.'; return; }
   btn.disabled = true; btn.textContent = 'Criando...'; erroEl.style.display = 'none';
 
-  // 1. Criar usuário no Auth (anon key — signUp público)
-  var userId = null;
   try {
-    const r = await fetch(SURL + '/auth/v1/signup', {
-      method: 'POST',
-      headers: { 'apikey': SKEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password: senha, data: { nome, role: 'tecnico' } })
+    await erpCriarUsuario({
+      tipo: 'tecnico', nome, email, senha_inicial: senha,
+      telefone: paraMaiusculo(tel), matricula: paraMaiusculo(mat)
     });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.msg || d.message || 'Erro no signUp');
-    userId = d.user ? d.user.id : null;
   } catch(e) {
-    erroEl.style.display = 'block'; erroEl.textContent = 'Erro ao criar login: ' + e.message;
-    btn.disabled = false; btn.textContent = 'Criar Técnico'; return;
-  }
-
-  // 2. Inserir na tabela tecnicos com JWT do admin
-  const { ok, data: errD } = await sf('/rest/v1/tecnicos', {
-    method: 'POST',
-    headers: { 'Prefer': 'return=minimal' },
-    body: JSON.stringify({ nome: paraMaiusculo(nome), email, telefone: paraMaiusculo(tel) || null, matricula: paraMaiusculo(mat) || null, user_id: userId })
-  });
-  btn.disabled = false; btn.textContent = 'Criar Técnico';
-  if (!ok) {
-    erroEl.style.display = 'block';
-    erroEl.textContent = errD && errD.message ? errD.message : 'Erro ao cadastrar técnico.';
+    erroEl.style.display = 'block'; erroEl.textContent = e.message;
     return;
-  }
-
-  // 3. Inserir/atualizar profiles com role='tecnico'
-  if (userId) {
-    await sf('/rest/v1/profiles', {
-      method: 'POST',
-      headers: { 'Prefer': 'return=minimal,resolution=merge-duplicates', 'on_conflict': 'id' },
-      body: JSON.stringify({ id: userId, nome, role: 'tecnico' })
-    });
+  } finally {
+    btn.disabled = false; btn.textContent = 'Criar Técnico';
   }
 
   ['tec-nome','tec-email','tec-tel','tec-mat','tec-senha'].forEach(function(id) {

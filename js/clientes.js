@@ -325,47 +325,21 @@ async function adicionarUsuarioCliente() {
   if (!nome || !email) { erroEl.style.display = 'block'; erroEl.textContent = 'Informe nome e e-mail.'; return; }
   var perm = _lerPermissoesFormularioCliente();
 
-  // 1. Criar conta no Auth com senha temporária aleatória (anon key suficiente para signup)
-  const senhaTemp = crypto.randomUUID();
-  const signupRes = await fetch(SURL + '/auth/v1/signup', {
-    method: 'POST',
-    headers: { 'apikey': SKEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: senhaTemp, data: { nome } })
-  });
-  const signupData = await signupRes.json().catch(function() { return {}; });
-
-  // Aceita sucesso (201/200) ou "already registered" — usuário já existe, tudo bem
-  const jaExistia = !signupRes.ok && (
-    (signupData.error_description || '').toLowerCase().includes('already') ||
-    (signupData.msg || '').toLowerCase().includes('already') ||
-    signupRes.status === 422
-  );
-  if (!signupRes.ok && !jaExistia) {
-    const msg = signupData.error_description || signupData.msg || signupData.message || JSON.stringify(signupData);
-    erroEl.style.display = 'block'; erroEl.textContent = 'Erro ao criar conta do usuário: ' + msg;
+  const btn = document.getElementById('muc-btn-salvar');
+  btn.disabled = true;
+  try {
+    await erpCriarUsuario({
+      tipo: 'adicional_cliente', nome, email, senha_inicial: crypto.randomUUID(),
+      cliente_id: _clienteAtualId, acesso_total: perm.acessoTotal, permissoes: perm.permissoes
+    });
+  } catch (e) {
+    erroEl.style.display = 'block'; erroEl.textContent = e.message;
     return;
+  } finally {
+    btn.disabled = false;
   }
 
-  // 2. Salvar em cliente_usuarios (insert ignora conflito de e-mail duplicado)
-  const userId = signupData.user ? signupData.user.id : (signupData.id || null);
-  const insertPayload = { cliente_id: _clienteAtualId, nome, email, ativo: true, acesso_total: perm.acessoTotal, permissoes: perm.permissoes };
-  if (userId) insertPayload.user_id = userId;
-
-  const dbRes = await sf('/rest/v1/cliente_usuarios', {
-    method: 'POST',
-    body: JSON.stringify(insertPayload),
-    headers: { 'Prefer': 'return=minimal' }
-  });
-  if (!dbRes.ok) {
-    const dbMsg = dbRes.data && dbRes.data.message ? dbRes.data.message : JSON.stringify(dbRes.data);
-    // Código 23505 = unique_violation (usuário já cadastrado para este cliente)
-    if (!(dbMsg || '').includes('23505') && !(dbMsg || '').toLowerCase().includes('unique')) {
-      erroEl.style.display = 'block'; erroEl.textContent = 'Erro ao cadastrar usuário: ' + dbMsg;
-      return;
-    }
-  }
-
-  // 3. Disparar e-mail de redefinição de senha (anon key aceita — o cliente cria a própria senha)
+  // A conta e o vínculo já foram criados; o cliente define a própria senha por e-mail.
   await _enviarRecoverUsuario(email);
 
   registrarLog('usuario_cliente_criado', { email, cliente_id: _clienteAtualId, acesso_total: perm.acessoTotal });

@@ -44,7 +44,7 @@ function abrirModalUsuarioErp() {
   document.getElementById('mue-id').value = '';
   document.getElementById('mue-titulo').textContent = 'Novo Usuário ERP';
   document.getElementById('mue-senha-label').textContent = 'Senha Temporária *';
-  document.getElementById('mue-senha').placeholder = 'Mínimo 6 caracteres';
+  document.getElementById('mue-senha').placeholder = 'De 8 a 128 caracteres';
   document.getElementById('mue-btn-salvar').textContent = 'Salvar';
   ['mue-nome', 'mue-email', 'mue-senha'].forEach(function (id) { document.getElementById(id).value = ''; });
   document.getElementById('mue-acesso-total').checked = false;
@@ -87,7 +87,7 @@ async function _criarUsuarioErp() {
   var btn = document.getElementById('mue-btn-salvar');
 
   if (!nome || !email) { erroEl.style.display = 'block'; erroEl.textContent = 'Nome e e-mail são obrigatórios.'; return; }
-  if (!senha || senha.length < 6) { erroEl.style.display = 'block'; erroEl.textContent = 'Senha temporária deve ter ao menos 6 caracteres.'; return; }
+  if (senha.length < 8 || senha.length > 128) { erroEl.style.display = 'block'; erroEl.textContent = 'Senha temporária deve ter entre 8 e 128 caracteres.'; return; }
 
   var permissoes = {};
   if (!acessoTotal) {
@@ -99,39 +99,16 @@ async function _criarUsuarioErp() {
 
   btn.disabled = true; btn.textContent = 'Criando...'; erroEl.style.display = 'none';
 
-  // 1. Criar usuário no Auth (anon key — signUp público)
-  var userId = null;
   try {
-    var r = await fetch(SURL + '/auth/v1/signup', {
-      method: 'POST',
-      headers: { 'apikey': SKEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email, password: senha, data: { nome: nome, role: 'admin' } })
+    await erpCriarUsuario({
+      tipo: 'funcionario', email: email, nome: nome, senha_inicial: senha,
+      acesso_total: acessoTotal, permissoes: permissoes
     });
-    var d = await r.json();
-    if (!r.ok) throw new Error(d.msg || d.message || 'Erro no signUp');
-    userId = d.user ? d.user.id : null;
   } catch (e) {
-    erroEl.style.display = 'block'; erroEl.textContent = 'Erro ao criar login: ' + e.message;
-    btn.disabled = false; btn.textContent = 'Salvar'; return;
-  }
-
-  if (!userId) {
-    erroEl.style.display = 'block'; erroEl.textContent = 'Não foi possível obter o ID do novo usuário.';
-    btn.disabled = false; btn.textContent = 'Salvar'; return;
-  }
-
-  // 2. Inserir/atualizar profiles com role='admin' + permissões (JWT do admin logado)
-  var { ok, data: errD } = await sf('/rest/v1/profiles', {
-    method: 'POST',
-    headers: { 'Prefer': 'return=minimal,resolution=merge-duplicates', 'on_conflict': 'id' },
-    body: JSON.stringify({ id: userId, nome: paraMaiusculo(nome), email: email, role: 'admin', acesso_total: acessoTotal, permissoes: permissoes })
-  });
-
-  btn.disabled = false; btn.textContent = 'Salvar';
-  if (!ok) {
-    erroEl.style.display = 'block';
-    erroEl.textContent = errD && errD.message ? errD.message : 'Erro ao cadastrar usuário.';
+    erroEl.style.display = 'block'; erroEl.textContent = e.message;
     return;
+  } finally {
+    btn.disabled = false; btn.textContent = 'Salvar';
   }
 
   registrarLog('usuario_erp_criado', { nome: nome, email: email, acesso_total: acessoTotal });

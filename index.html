@@ -152,9 +152,12 @@
       </div>
 
       <div class="sidebar-group" data-modulo="teffe_power">
-        <div class="sidebar-section">Teffe Power</div>
-        <button class="nav-item" id="nav-teffe-power" onclick="erpShowView('teffe-power');teffePowerCarregar()">
-          <i class="ti ti-printer"></i> <span class="nav-label">Teffe Power</span>
+        <div class="sidebar-section">TF Control</div>
+        <button class="nav-item" id="nav-tf-control" onclick="erpShowView('tf-control')">
+          <i class="ti ti-printer"></i> <span class="nav-label">TF Control</span>
+        </button>
+        <button class="nav-item" id="nav-teffe-power" onclick="erpShowView('teffe-power')">
+          <i class="ti ti-history"></i> <span class="nav-label">Monitoramento antigo</span>
         </button>
       </div>
 
@@ -553,10 +556,22 @@
       </div>
 
       <!-- USUÁRIOS ERP -->
-      <!-- TEFFE POWER -->
+      <!-- TF CONTROL -->
+      <div class="erp-view" id="view-tf-control">
+        <div class="view-header">
+          <h1><i class="ti ti-printer"></i> TF Control</h1>
+          <button class="btn-primary" onclick="tfControlCarregar()"><i class="ti ti-refresh"></i> Atualizar</button>
+        </div>
+        <div class="view-filters" id="tfc-abas">
+          <button type="button" class="btn-primary" data-aba="maquinas" onclick="tfcAba('maquinas')"><i class="ti ti-printer"></i> Máquinas por cliente</button>
+          <button type="button" class="btn-secondary" data-aba="instalacoes" onclick="tfcAba('instalacoes')"><i class="ti ti-plug-connected"></i> Instalações</button>
+        </div>
+        <div id="tfc-corpo"></div>
+      </div>
+      <!-- MONITORAMENTO ANTIGO (chave de permissão teffe_power) -->
       <div class="erp-view" id="view-teffe-power">
         <div class="view-header">
-          <h1><i class="ti ti-printer"></i> Teffe Power</h1>
+          <h1><i class="ti ti-history"></i> Monitoramento antigo</h1>
           <button class="btn-primary" onclick="tpAbrirModalVincular()"><i class="ti ti-link"></i> Vincular Equipamento</button>
           <button class="btn-primary" onclick="teffePowerCarregar()"><i class="ti ti-refresh"></i> Atualizar</button>
         </div>
@@ -1232,7 +1247,7 @@
         <input id="mcli-codigo" type="text" readonly style="background:#F9FAFB;color:#16A34A;font-family:monospace;font-weight:700;width:120px"/>
       </div>
       <div class="fg" id="mcli-licenca-wrap" style="display:none">
-        <label>Licenca Teffe Power</label>
+        <label>Licença do monitoramento antigo</label>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <span id="mcli-licenca-valor" style="font-family:monospace;font-weight:700;font-size:15px;letter-spacing:1px;background:#F9FAFB;padding:6px 10px;border-radius:6px"></span>
           <button class="btn-secondary" type="button" onclick="copiarLicencaCliente()">Copiar</button>
@@ -1540,7 +1555,7 @@
           <label class="perm-check"><input type="checkbox" id="mue-perm-crm"/> <span>CRM<small>Prospectos</small></span></label>
           <label class="perm-check"><input type="checkbox" id="mue-perm-clientes"/> <span>Clientes</span></label>
           <label class="perm-check"><input type="checkbox" id="mue-perm-chamados"/> <span>Chamados<small>Admin &gt; Chamados, Solicitações de Suprimento</small></span></label>
-          <label class="perm-check"><input type="checkbox" id="mue-perm-teffe_power"/> <span>Teffe Power<small>Monitoramento de impressoras</small></span></label>
+          <label class="perm-check"><input type="checkbox" id="mue-perm-teffe_power"/> <span>TF Control<small>Monitoramento de impressoras</small></span></label>
           <label class="perm-check"><input type="checkbox" id="mue-perm-admin"/> <span>Admin<small>Técnicos, Logs</small></span></label>
         </div>
       </div>
@@ -1590,7 +1605,7 @@
 <div class="modal-overlay" id="modal-tp-vincular" onclick="if(event.target===this)fecharModal('modal-tp-vincular')">
   <div class="modal-box" style="width:96vw;max-width:600px;max-height:92vh;overflow:auto">
     <div class="modal-header">
-      <h2><i class="ti ti-link"></i> Vincular Equipamento ao Teffe Power</h2>
+      <h2><i class="ti ti-link"></i> Vincular Equipamento ao monitoramento antigo</h2>
       <button class="modal-close" onclick="fecharModal('modal-tp-vincular')">&#10005;</button>
     </div>
     <div class="modal-body">
@@ -1628,6 +1643,20 @@
     <div class="modal-body" id="tp-log-erro-body"></div>
   </div>
 </div>
+<!-- MODAL TF CONTROL: APROVAR INSTALAÇÃO -->
+<div class="modal-overlay" id="modal-tfc-aprovar">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="tfc-aprovar-titulo">
+    <div class="modal-header">
+      <h2 id="tfc-aprovar-titulo"><i class="ti ti-plug-connected"></i> Aprovar instalação</h2>
+      <button class="modal-close" aria-label="Fechar" onclick="fecharModal('modal-tfc-aprovar')">&#10005;</button>
+    </div>
+    <div class="modal-body" id="tfc-aprovar-corpo"></div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="fecharModal('modal-tfc-aprovar')">Cancelar</button>
+      <button class="btn-primary" id="tfc-aprovar-btn"><i class="ti ti-check"></i> Aprovar</button>
+    </div>
+  </div>
+</div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/supabase.js"></script>
 <script src="js/eventos.js"></script>
@@ -1649,6 +1678,7 @@
 <script src="js/dashboard.js"></script>
 <script src="js/usuarios-erp.js"></script>
 <script src="js/teffe-power.js"></script>
+<script src="js/tf-control.js"></script>
 <script>
 // Unifica confirmarPagamento para receber/pagar/boleto
 async function confirmarPagamentoUnificado() {

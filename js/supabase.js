@@ -92,7 +92,7 @@ var _ERP_VIEW_MODULO = {
   // a um sem conceder o outro. Solicitações de Suprimento entrou junto por
   // ser operacionalmente a mesma coisa (chamado de suprimento).
   'chamados-admin': 'chamados', 'solicitacoes-suprimento': 'chamados', 'pecas-pendentes': 'chamados',
-  'teffe-power': 'teffe_power'
+  'tf-control': 'teffe_power', 'teffe-power': 'teffe_power'
   // 'usuarios-erp' não entra aqui de propósito: é restrita a acesso_total (master),
   // não à permissão genérica 'admin' — ver checagem dedicada em erpShowView().
 };
@@ -486,6 +486,8 @@ function erpShowView(view) {
   else if (view === 'fechamentos') carregarFechamentosView();
   else if (view === 'solicitacoes-suprimento') carregarSolicitacoesSuprimento();
   else if (view === 'pecas-pendentes') carregarPecasPendentes();
+  else if (view === 'tf-control') tfControlCarregar();
+  else if (view === 'teffe-power') teffePowerCarregar();
 }
 
 function fecharModal(id) {

@@ -420,7 +420,7 @@ async function tpSalvarVinculo() {
 
   var chkDup = await sf('/rest/v1/poder_equipamentos?equipamento_id=eq.' + _tpEquipamentoSelecionado.id + '&ativo=eq.true&select=id');
   if (chkDup.ok && chkDup.data && chkDup.data.length) {
-    alert('Este equipamento ja esta vinculado ao Teffe Power. Nao e possivel vincular duas vezes.');
+    alert('Este equipamento ja esta vinculado ao monitoramento antigo. Nao e possivel vincular duas vezes.');
     return;
   }
 

@@ -137,7 +137,7 @@ async function excluirLicencaCliente() {
   var clienteId = document.getElementById('mcli-id').value;
   if (!clienteId) return;
   if (!_erpPerfil || !_erpPerfil.acesso_total) { alert('Apenas usuarios master podem excluir licencas.'); return; }
-  if (!confirm('Excluir a licenca deste cliente? O Teffe Power instalado vai parar de validar. Esta acao fica registrada em log.')) return;
+  if (!confirm('Excluir a licenca deste cliente? O monitoramento antigo instalado vai parar de validar. Esta acao fica registrada em log.')) return;
 
   var payload = {
     ativa: false,

@@ -48,11 +48,12 @@ async function carregarBoletos() {
     const btnPago = b.status !== 'pago'
       ? '<button class="btn-icon" title="Marcar pago" onclick="abrirModalPagamentoBoleto(\'' + b.id + '\')"><i class="ti ti-check" style="color:#16A34A"></i></button>'
       : '';
+    // Bucket privado (T36): abre por link assinado, pedido na hora do clique.
     const btnPdf = b.arquivo_url
-      ? '<a class="btn-icon" href="' + _esc(b.arquivo_url) + '" target="_blank" title="Ver Boleto PDF"><i class="ti ti-receipt-2"></i></a>'
+      ? '<a class="btn-icon" href="#" data-arq-abrir="' + _esc(b.arquivo_url) + '" onclick="erpAbrirArquivo(this.getAttribute(\'data-arq-abrir\'));return false;" title="Ver Boleto PDF"><i class="ti ti-receipt-2"></i></a>'
       : '';
     const btnExtrato = b.arquivo_extrato_url
-      ? '<a class="btn-icon" href="' + _esc(b.arquivo_extrato_url) + '" target="_blank" title="Ver Extrato PDF"><i class="ti ti-file-text" style="color:#1D4ED8"></i></a>'
+      ? '<a class="btn-icon" href="#" data-arq-abrir="' + _esc(b.arquivo_extrato_url) + '" onclick="erpAbrirArquivo(this.getAttribute(\'data-arq-abrir\'));return false;" title="Ver Extrato PDF"><i class="ti ti-file-text" style="color:#1D4ED8"></i></a>'
       : '';
     const btnEdit = '<button class="btn-icon" title="Editar" onclick=\'abrirModalBoleto(' + JSON.stringify(b) + ')\'><i class="ti ti-pencil"></i></button>';
     const btnDel  = '<button class="btn-icon" title="Excluir" onclick="excluirBoleto(\'' + b.id + '\')"><i class="ti ti-trash" style="color:#DC2626"></i></button>';

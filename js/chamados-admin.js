@@ -248,7 +248,9 @@ async function erpChamAbrirDetalhe(id) {
     ? '<div class="adm-det-section" style="margin-top:16px"><div class="adm-det-label" style="margin-bottom:8px">Anexos</div>' +
       '<div style="display:flex;flex-wrap:wrap;gap:8px">' +
       anexos.map(function(a) {
-        return '<a href="' + _esc(a.url) + '" target="_blank" title="' + _esc(a.label) + '"><img src="' + _esc(a.url) + '" style="width:100px;height:100px;object-fit:cover;border-radius:6px;border:1px solid #E5E7EB"/></a>';
+        // Bucket privado (T36): miniatura por link assinado (erpResolverArquivos, mais
+        // abaixo) e, no clique, um link novo na hora.
+        return '<a href="#" data-arq-abrir="' + _esc(a.url) + '" onclick="erpAbrirArquivo(this.getAttribute(\'data-arq-abrir\'));return false;" title="' + _esc(a.label) + '"><img data-arq="' + _esc(a.url) + '" alt="' + _esc(a.label) + '" style="width:100px;height:100px;object-fit:cover;border-radius:6px;border:1px solid #E5E7EB;background:#F3F4F6"/></a>';
       }).join('') + '</div></div>'
     : '<div class="adm-det-section" style="margin-top:16px"><div class="adm-det-label" style="margin-bottom:8px">Anexos</div><div style="font-size:13px;color:#9CA3AF">Nenhum anexo ainda.</div></div>';
 
@@ -302,6 +304,7 @@ async function erpChamAbrirDetalhe(id) {
         '<i class="ti ti-device-floppy"></i> Salvar observação' +
       '</button>' +
     '</div>';
+  erpResolverArquivos(corpo);
 
   document.getElementById('erp-cham-detalhe-btn-os').onclick = function() { erpChamImprimirOS(c, clienteNome, equipamento, tecNome); };
 

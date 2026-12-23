@@ -349,6 +349,7 @@ async function _mostrarApp(viewInicial) {
   _erpEventosAgendarShake();
   _erpAtualizarIconeSom();
   carregarPecasPendentes(); // popula o badge da nav mesmo sem visitar a view (mesmo padrão do badge de Alertas)
+  _erpArquivoDoLink(); // link de currículo vindo do e-mail do site (T36)
 }
 
 // ── ALERTA DE NOVO CHAMADO (Bloco E → Realtime) ──
@@ -515,8 +516,109 @@ async function _uploadArquivo(bucket, caminho, file) {
       body: file
     });
     if (!r.ok) { console.error('[upload] falhou:', r.status, await r.text()); return null; }
+    // Continua devolvendo o formato ".../object/public/...": no banco ele é só a
+    // REFERÊNCIA do arquivo (é com ela que as regras do Storage comparam). Para abrir,
+    // use erpAbrirArquivo()/erpResolverArquivos(), que pedem um link assinado.
     return SURL + '/storage/v1/object/public/' + bucket + '/' + caminho;
   } catch(e) { console.error('[upload] erro:', e); return null; }
+}
+
+// ── ARQUIVOS PRIVADOS (T36) ──
+// boletos-pdf, contratos-pdf e chamados são buckets privados: o link ".../public/..."
+// guardado no banco não abre mais sem login. Na hora de mostrar, o ERP pede ao
+// Storage um link temporário assinado com o login do funcionário.
+const _ARQ_BUCKETS_PRIVADOS = ['boletos-pdf', 'contratos-pdf', 'chamados'];
+
+// {bucket, caminho} de uma URL de arquivo deste projeto, ou null (link externo ou de
+// bucket público, que abre como está).
+function _arqReferencia(url) {
+  var base = SURL + '/storage/v1/object/';
+  if (typeof url !== 'string' || url.indexOf(base) !== 0) return null;
+  var m = url.slice(base.length).match(/^(?:public\/|sign\/|authenticated\/)?([^/?#]+)\/([^?#]+)/);
+  if (!m || _ARQ_BUCKETS_PRIVADOS.indexOf(m[1]) === -1) return null;
+  var caminho = m[2];
+  try { caminho = decodeURIComponent(caminho); } catch (e) {}
+  return { bucket: m[1], caminho: caminho };
+}
+
+// Link assinado (válido por `segundos`) ou null se o Storage recusar.
+async function erpUrlAssinada(url, segundos) {
+  var ref = _arqReferencia(url);
+  if (!ref) return url;
+  var alvo = SURL + '/storage/v1/object/sign/' + ref.bucket + '/' +
+    ref.caminho.split('/').map(encodeURIComponent).join('/');
+  function pedir() {
+    return fetch(alvo, {
+      method: 'POST',
+      headers: { 'apikey': SKEY, 'Authorization': 'Bearer ' + _erpTok, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expiresIn: segundos || 300 })
+    });
+  }
+  try {
+    var r = await pedir();
+    if (!r.ok && [400, 401, 403].indexOf(r.status) !== -1) {
+      var txt = await r.clone().text();
+      if (/jwt|token|exp/i.test(txt) && await _tentarRefresh()) r = await pedir();
+    }
+    if (!r.ok) { console.error('[arquivo] link assinado recusado:', r.status); return null; }
+    var d = await r.json();
+    var rel = d && (d.signedURL || d.signedUrl);
+    return rel ? encodeURI(SURL + '/storage/v1' + rel) : null;
+  } catch (e) {
+    console.error('[arquivo] erro ao assinar:', e);
+    return null;
+  }
+}
+
+// Abre o arquivo numa aba nova. A aba é aberta já no clique (senão o bloqueador de
+// pop-up barra) e recebe o endereço quando o link assinado chega. Se o Storage não
+// assinar, tenta o link antigo (só abre enquanto o bucket ainda for público).
+async function erpAbrirArquivo(url) {
+  var janela = window.open('', '_blank');
+  var link = (await erpUrlAssinada(url, 300)) || url;
+  if (!link) {
+    if (janela) janela.close();
+    alert('Não foi possível abrir o arquivo. Atualize a página e tente de novo; se continuar, o arquivo pode ter sido removido.');
+    return;
+  }
+  if (janela) { try { janela.opener = null; } catch (e) {} janela.location.href = link; }
+  else window.location.href = link;
+}
+
+// Troca o src das <img data-arq="..."> dentro de `raiz` por links assinados (1 h).
+// Sem assinatura, usa o link antigo (só abre enquanto o bucket ainda for público).
+async function erpResolverArquivos(raiz) {
+  if (!raiz) return;
+  var cache = {};
+  var els = Array.prototype.slice.call(raiz.querySelectorAll('img[data-arq]'));
+  await Promise.all(els.map(async function (el) {
+    var url = el.getAttribute('data-arq');
+    el.removeAttribute('data-arq');
+    if (!cache[url]) cache[url] = erpUrlAssinada(url, 3600);
+    el.src = (await cache[url]) || url;
+  }));
+}
+
+// Link do e-mail de currículo do site: https://erp.teffe.com.br/?arquivo=chamados/curriculos/<arquivo>
+// Depois do login mostra um aviso com o botão para abrir (o arquivo só abre para
+// funcionário aprovado; o link do e-mail sozinho não dá acesso a nada).
+function _erpArquivoDoLink() {
+  var ref = new URLSearchParams(location.search).get('arquivo');
+  if (!ref) return;
+  history.replaceState(null, '', location.pathname + location.hash);
+  if (!/^chamados\/curriculos\/[0-9]{13}_[A-Za-z0-9._-]+$/.test(ref)) return;
+  var aviso = document.createElement('div');
+  aviso.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:9999;background:#fff;border:1px solid #E5E7EB;' +
+    'border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:14px 16px;font-size:14px;max-width:360px';
+  aviso.innerHTML = '<div style="font-weight:600;margin-bottom:6px">Currículo recebido pelo site</div>' +
+    '<div style="color:#374151;margin-bottom:10px;word-break:break-all"></div>' +
+    '<button class="btn-primary" style="font-size:13px;padding:6px 14px">Abrir currículo</button> ' +
+    '<button class="btn-secondary" style="font-size:13px;padding:6px 14px">Fechar</button>';
+  aviso.children[1].textContent = ref.replace(/^chamados\/curriculos\/[0-9]{13}_/, '');
+  var botoes = aviso.querySelectorAll('button');
+  botoes[0].onclick = function () { erpAbrirArquivo(SURL + '/storage/v1/object/public/' + ref); };
+  botoes[1].onclick = function () { aviso.remove(); };
+  document.body.appendChild(aviso);
 }
 
 document.addEventListener('DOMContentLoaded', function () {
